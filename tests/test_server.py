@@ -127,6 +127,17 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(ARCHIVE_RE.pattern, archive["pattern"])
         self.assertEqual(MAX_TIMESTAMP_FIELD_LENGTH, archive["maxLength"])
 
+    def test_find_snapshot_description_matches_the_default_choice(self):
+        body = json.dumps({"result": {"debian": ["20200101T000000Z", "20200101T120000Z"]}})
+        service = SnapshotService(fetch=FixtureFetcher({"/mr/timestamp/": FetchResponse(200, {}, body)}))
+        # 11:00Z is closer to the 12:00Z snapshot, but the default is the last one at or before the date.
+        self.assertEqual("20200101T000000Z", service.find_snapshot("debian", "2020-01-01T11:00:00Z")["timestamp"])
+        self.assertEqual("20200101T120000Z", service.find_snapshot("debian", "2020-01-01T11:00:00Z", "after")["timestamp"])
+        tool = next(item for item in service._rpc_method("tools/list", {})["tools"] if item["name"] == "find_snapshot")
+        self.assertNotIn("nearest", tool["description"])
+        self.assertIn("at or before", tool["description"])
+        self.assertIn("at or after", tool["description"])
+
     def test_find_snapshot_schema_describes_date_or_datetime(self):
         tool = next(item for item in SnapshotService(fetch=FixtureFetcher({}))._rpc_method("tools/list", {})["tools"] if item["name"] == "find_snapshot")
         date = tool["inputSchema"]["properties"]["date"]
